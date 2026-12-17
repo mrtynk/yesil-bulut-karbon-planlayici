@@ -5,7 +5,7 @@
 **Bulut sağlayıcı:** Amazon Web Services (AWS) · **Çalıştırma bölgesi:** eu-north-1 (Stockholm) · **İzlenen bölgeler:** eu-central-1, eu-west-3, eu-west-1
 
 > Bu README aynı zamanda proje raporudur (amaç, mimari, kurulum, sonuçlar, maliyet).
-> `⟪DOLDUR⟫` ile işaretli yerler gerçek bulut deneyi çalıştırıldıktan sonra kendi ölçümlerimle doldurulacak.
+> **Demo videosu:** ⟪VIDEO_LINKI⟫
 
 ---
 
@@ -31,7 +31,7 @@
 
 Bir veri merkezinin harcadığı elektriğin ne kadar "kirli" olduğu, bağlı olduğu şebekeye ve günün saatine göre büyük ölçüde değişir. İsveç veya Fransa şebekesinde bir kilovatsaat elektrik birkaç on gram CO₂e salıma yol açarken, Almanya veya İrlanda'da bu değer yüzlerce gramdır. Aynı şebekede bile öğlen güneş enerjisi devredeyken yoğunluk düşer, akşam zirvesinde yükselir.
 
-Bu projede, hemen bitmesi gerekmeyen **toplu işleri** (gece raporları, veri işleme, model eğitimi) **elektriğin en temiz olduğu bölgeye ve saate** kaydıran bir planlayıcı geliştirdim. Planlayıcı serverless çalışır (EventBridge Scheduler + Lambda), bölgelerin anlık ve tahmini karbon yoğunluğunu Electricity Maps API'sinden alır, işi son teslim zamanını (deadline) kaçırmayacak şekilde **AWS Batch (Fargate)** kuyruğuna gönderir. Kod ve Terraform dört bölgeyi destekler. Ancak kullandığım AWS hesabı (yeni kayıt akışındaki "project" hesabı) hesaplamaya yalnızca **Stockholm (eu-north-1)** bölgesinde izin verdiği için gerçek bulutta işler Stockholm'de çalıştı. Frankfurt, Paris ve Dublin şebekeleri canlı olarak izlenip **karşı-olgusal** karşılaştırma yapıldı (bkz. §7.1). Ayrıca etiketli EC2 makinelerini izleyip **boşta kalanları otomatik kapatır veya küçültür**.
+Bu projede, hemen bitmesi gerekmeyen **toplu işleri** (gece raporları, veri işleme, model eğitimi) **elektriğin en temiz olduğu bölgeye ve saate** kaydıran bir planlayıcı geliştirdim. Planlayıcı serverless çalışır (EventBridge Scheduler + Lambda), bölgelerin anlık ve tahmini karbon yoğunluğunu Electricity Maps API'sinden alacak şekilde yazıldı (API artık yalnızca ücretli planda sunulduğu için gerçek deneyde, ülke ortalamalarına göre üretilmiş **sentetik** saatlik profil kullanıldı; bkz. §7), işi son teslim zamanını (deadline) kaçırmayacak şekilde **AWS Batch (Fargate)** kuyruğuna gönderir. Kod ve Terraform dört bölgeyi destekler. Ancak kullandığım AWS hesabı (yeni kayıt akışındaki "project" hesabı) hesaplamaya yalnızca **Stockholm (eu-north-1)** bölgesinde izin verdiği için gerçek bulutta işler Stockholm'de çalıştı. Frankfurt, Paris ve Dublin şebekeleri canlı olarak izlenip **karşı-olgusal** karşılaştırma yapıldı (bkz. §7.1). Ayrıca etiketli EC2 makinelerini izleyip **boşta kalanları otomatik kapatır veya küçültür**.
 
 Sonuçlar üç seviyede karşılaştırıldı: (1) gerçek AWS deneyi, (2) aynı planlayıcı koduyla 4 haftalık çevrim dışı simülasyon, (3) kapasite ve kuyruk etkilerini görmek için CloudSim Plus ile 5000 işlik büyük ölçekli simülasyon. Simülasyonlarda, "her iş tek bölgede ve hemen" senaryosuna göre salım **yaklaşık %91 azaldı**; maliyet artmadı (aksine %3 düştü), ortalama ek bekleme 1 saatin altında kaldı. Sadece zaman kaydırmanın (veri bölge dışına çıkamıyorsa) etkisi **%11–12** oldu. Büyük ölçekte herkesin aynı "temiz" bölgeye yığılması son teslim kaçırmalarına yol açtı; planlayıcıya eklediğim **kapasite rezervasyonu** bu oranı %3,2'den %1,9'a indirdi.
 
@@ -323,7 +323,7 @@ Bu dört bölge için karbon ve maliyet hedefleri aynı yönde: Stockholm hem en
 2. **Ortalama (average) ve marjinal yoğunluk.** Electricity Maps ortalama yoğunluk verir. Bir işin şebekeye etkisini en doğru yansıtan, marjinal yoğunluktur (WattTime). Planlayıcının sağlayıcı arayüzü (`CarbonProvider`) bunun eklenmesine izin veriyor.
 3. **Enerji modeli bir tahmindir.** CCF katsayıları ortalama donanım varsayar. Gerçek Fargate donanımı, sunucu paylaşımı ve PUE bilinmiyor. Ancak tüm senaryolarda aynı model kullanıldığı için **göreli karşılaştırma** geçerli.
 4. **Gömülü karbon (embodied) hesaba katılmadı.** Donanım üretim salımı her bölgede benzer kabul edildi. Bu varsayım yalnızca operasyonel salımı karşılaştırırken geçerlidir.
-5. **AWS'nin kendi karbon aracıyla karşılaştırma.** AWS **Customer Carbon Footprint Tool** (Billing konsolu) salımı **aylık**, servis ve bölge bazında raporlar. Varsayılan olarak **piyasa bazlı** (yenilenebilir enerji alımları düşülmüş) değeri gösterir; filtreyle **konum bazlı** değere geçilebilir. Bu projede kullanılan Electricity Maps verisi konum bazlıdır, bu yüzden karşılaştırma konum bazlı değerle yapılmalı. Aylık veri birkaç hafta gecikmeyle yayımlanır (AWS Aralık 2025'te bu süreyi 21 güne indirdiğini duyurdu) ve panelde çözünürlük 1 kg CO₂e'dir. Bu projedeki deney birkaç gram salım ürettiği için araçta muhtemelen "0" görünür. Araç, büyük ölçekte ve uzun vadede doğrulama için uygundur, birkaç dakikalık işleri ölçmek için değil. Bu, planlayıcının kendi iş bazlı ölçümünü tutmasının da gerekçesidir. ⟪DOLDUR: CCFT ekran görüntüsü, varsa⟫
+5. **AWS'nin kendi karbon aracıyla karşılaştırma.** AWS **Customer Carbon Footprint Tool** (Billing konsolu) salımı **aylık**, servis ve bölge bazında raporlar. Varsayılan olarak **piyasa bazlı** (yenilenebilir enerji alımları düşülmüş) değeri gösterir; filtreyle **konum bazlı** değere geçilebilir. Bu projede kullanılan Electricity Maps verisi konum bazlıdır, bu yüzden karşılaştırma konum bazlı değerle yapılmalı. Aylık veri birkaç hafta gecikmeyle yayımlanır (AWS Aralık 2025'te bu süreyi 21 güne indirdiğini duyurdu) ve panelde çözünürlük 1 kg CO₂e'dir. Bu projedeki deney birkaç gram salım ürettiği için araçta muhtemelen "0" görünür. Araç, büyük ölçekte ve uzun vadede doğrulama için uygundur, birkaç dakikalık işleri ölçmek için değil. Bu, planlayıcının kendi iş bazlı ölçümünü tutmasının da gerekçesidir.
 6. **Sürü etkisi ve kapasite.** §8.3'te görüldüğü gibi, herkes aynı sinyale göre hareket ederse temiz bölge dolar. Gerçek AWS'de bu, Fargate kotası (`max_vcpus`) ve kuyruk bekleme süresi olarak görünür. Kapasite rezervasyonu Lambda planlayıcısına da taşınabilir (gelecek çalışma).
 7. **Tahmin uç noktası erişimi.** Electricity Maps'in ücretsiz veya deneme erişiminde tahmin uç noktası kısıtlı olabilir. Bu durumda planlayıcı sadece mekânsal karar verir. Bu, salım azaltımının büyük kısmını yine korur (§8.2: "sadece bölge" %90,9).
 8. **Tek bölgeye kilitli hesap.** Gerçek bulutta bölge kaydırma çalıştırılamadı, karşı-olgusal hesapla gösterildi. Bu hesap, gecikme ve veri transferi gibi taşıma maliyetlerini içermez. Gerçek çok bölgeli çalıştırma standart bir hesapla yapılabilir (kod hazır).
@@ -376,11 +376,10 @@ Bu dört bölge için karbon ve maliyet hedefleri aynı yönde: Stockholm hem en
 
 ## 14. Yapay zekâ kullanım beyanı
 
-⟪DOLDUR: Kendi kullanımına göre düzenle. Örnek metin:⟫
+Bu projede **Claude (Anthropic)** yapay zekâ asistanı yoğun olarak kullanıldı:
+- **Kod:** Planlayıcı modülleri, Lambda handler'ları, Terraform dosyaları, CloudSim Plus simülasyonu, deney betikleri ve testler yapay zekâ ile yazıldı. Kodu okudum, ana algoritmayı (`planner.py`) videoda kendim anlattım.
+- **Bulut kurulumu:** Hesabımın yalnızca Stockholm bölgesine izin verdiği ortaya çıkınca, Stockholm'de çalıştırıp diğer bölgeleri karşı-olgusal olarak izleme kararını ben verdim. Kod yapay zekâ tarafından bu karara göre uyarlandı.
+- **Rapor:** Bu README yapay zekâ ile yazıldı. Gerçek deney sonuçları ve ekran görüntüleri benim AWS hesabımdaki çalıştırmalardan alınmıştır.
+- **Araştırma:** Electricity Maps API'si, Fargate fiyatları ve AWS karbon araçları hakkındaki bilgiler yapay zekâ ile toplandı ve kaynaklarıyla birlikte verildi.
 
-Bu projede **Claude (Anthropic)** yapay zekâ asistanı kullanıldı:
-- **Kod iskeleti:** Planlayıcı modülleri, Lambda handler'ları, Terraform dosyaları, CloudSim Plus simülasyonu ve testlerin ilk sürümü yapay zekâ yardımıyla yazıldı. Kodun tamamını okudum, çalıştırdım ve ⟪şu kısımları değiştirdim: …⟫.
-- **Rapor:** Bu README'nin ilk taslağı yapay zekâ yardımıyla hazırlandı. Gerçek bulut deneyi sonuçları, ekran görüntüleri ve yorumlar tarafımdan eklendi.
-- **Araştırma:** Electricity Maps API'si, Fargate fiyatları ve AWS karbon araçları hakkında bilgi toplamak için kullanıldı. Bilgiler resmi kaynaklardan kontrol edildi.
-
-Gerçek AWS hesabındaki kurulum, deneylerin çalıştırılması, ölçümler ve demo videosu tamamen bana aittir.
+AWS hesabının açılması, kurulumun (`terraform apply`) yapılması, deneylerin çalıştırılması, ekran görüntüleri ve demo videosu tarafımdan yapıldı.
