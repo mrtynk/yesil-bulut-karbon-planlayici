@@ -234,7 +234,7 @@ Simülasyonlarda kullanılan saatlik profil ([`carbon_profiles_synthetic.csv`](s
 | 13:18 | t3.small | %4,49 | `downsize->t3.micro` (durdur, tipi küçült, yeniden başlat) |
 | 14:03 | t3.micro | %0,52 | `stop` (daha küçük tip tanımlı değil, makine durduruldu) |
 
-Son durum: `t3.micro / stopped`. Her eylem SNS konusu `green-alerts` üzerinden e-postayla bildirildi.
+Son durum: `t3.micro / stopped`. Her eylem SNS konusu `green-alerts` üzerinden yayınlandı. Bu ilk turda e-posta aboneliği henüz onaylanmadığı için e-postalar ulaşmadı. Abonelik onaylandıktan sonra demo tekrarlandı ⟪DOLDUR: SNS e-postası ekran görüntüsü⟫.
 
 **Ek: konsol ekran görüntüleri** (`docs/screenshots/`): Batch kuyruğu, Fargate işleri, Lambda logları, DynamoDB tabloları, EventBridge Scheduler, Budgets, Cost Explorer harcama özeti. ⟪DOLDUR⟫
 
