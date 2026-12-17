@@ -5,7 +5,7 @@
 **Bulut sağlayıcı:** Amazon Web Services (AWS) · **Çalıştırma bölgesi:** eu-north-1 (Stockholm) · **İzlenen bölgeler:** eu-central-1, eu-west-3, eu-west-1
 
 > Bu README aynı zamanda proje raporudur (amaç, mimari, kurulum, sonuçlar, maliyet).
-> **Demo videosu:** ⟪VIDEO_LINKI⟫
+> **Demo videosu:** https://youtu.be/izb7xBTupDI
 
 ---
 
