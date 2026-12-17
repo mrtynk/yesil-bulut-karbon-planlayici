@@ -1,0 +1,49 @@
+// Mimari diyagram kaynağı. PNG/SVG üretmek için:
+//   dot -Tpng -Gdpi=150 docs/architecture.dot -o docs/architecture.png
+//   dot -Tsvg docs/architecture.dot -o docs/architecture.svg
+digraph G {
+  rankdir=LR;
+  fontname="Helvetica"; node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff"];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+  compound=true; newrank=true;
+
+  user [label="Kullanıcı / deney betiği\n(run_experiment.py)", shape=box, fillcolor="#f3f4f6"];
+  em   [label="Electricity Maps API\n(anlık + 24 saat tahmin)", fillcolor="#fff7e0"];
+  mail [label="E-posta", shape=note, fillcolor="#f3f4f6"];
+
+  subgraph cluster_home {
+    label="Ev bölgesi: eu-central-1 (Frankfurt)"; style="rounded,dashed"; color="#888888"; fontsize=12;
+    sched  [label="EventBridge Scheduler\n(5 dk / 15 dk)", fillcolor="#fde2e2"];
+    submit [label="Lambda: green-submit\n(işi kuyruğa ekle)", fillcolor="#ffe9cc"];
+    planner [label="Lambda: green-planner\n1) karbon sinyali\n2) iş takibi\n3) yer + zaman kararı", fillcolor="#ffe9cc"];
+    reaper [label="Lambda: green-reaper\n(CloudWatch CPU ile boşta\nVM tespiti: kapat/küçült)", fillcolor="#ffe9cc"];
+    jobs   [label="DynamoDB: green-jobs\n(QUEUED→SUBMITTED→\nRUNNING→SUCCEEDED)", shape=cylinder, fillcolor="#e0ecff"];
+    clog   [label="DynamoDB: green-carbon-log\n(bölge, zaman, gCO2/kWh)", shape=cylinder, fillcolor="#e0ecff"];
+    ssm    [label="SSM Parameter Store\n(API anahtarı, şifreli)", fillcolor="#eeeeee"];
+    sns    [label="SNS: green-alerts", fillcolor="#fde2e2"];
+    budget [label="AWS Budgets\n(5 USD uyarısı)", fillcolor="#eeeeee"];
+    vm     [label="EC2 (etiketli demo VM)\nGreenScheduler=managed", fillcolor="#f3f4f6"];
+    b_de   [label="AWS Batch (Fargate)\nDE şebekesi", fillcolor="#d9f2e3"];
+  }
+
+  subgraph cluster_other {
+    label="Diğer aday bölgeler"; style="rounded,dashed"; color="#888888"; fontsize=12;
+    b_se [label="AWS Batch (Fargate)\neu-north-1 Stockholm · SE-SE3", fillcolor="#d9f2e3"];
+    b_fr [label="AWS Batch (Fargate)\neu-west-3 Paris · FR", fillcolor="#d9f2e3"];
+    b_ie [label="AWS Batch (Fargate)\neu-west-1 Dublin · IE", fillcolor="#d9f2e3"];
+  }
+
+  user -> submit [label="lambda invoke"];
+  submit -> jobs;
+  sched -> planner; sched -> reaper;
+  planner -> ssm [label="anahtar", style=dashed];
+  planner -> em [label="HTTPS"];
+  planner -> clog [label="yaz"];
+  planner -> jobs [label="oku / güncelle"];
+  planner -> b_de [label="SubmitJob / DescribeJobs"];
+  planner -> b_se; planner -> b_fr; planner -> b_ie;
+  planner -> sns [label="hata", style=dashed];
+  reaper -> vm [label="Stop / Modify"];
+  reaper -> sns [label="bildirim"];
+  sns -> mail; budget -> mail;
+}
