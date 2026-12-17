@@ -1,0 +1,5 @@
+scenario,jobs,emissions_kg,avg_intensity,avg_delay_h,p95_delay_h,cost_usd,deadline_miss,reduction_pct
+baseline,500,0.7643,317.0466,0.0,0.0,28.0635,0,0.0
+temporal,500,0.6813,279.2567,2.237,8.75,28.0635,0,10.8544
+spatial,500,0.0697,29.2374,0.0,0.0,27.2714,0,90.8744
+carbon,500,0.0691,28.8819,0.142,0.75,27.2506,0,90.955
