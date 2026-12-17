@@ -1,0 +1,13 @@
+[project]
+name = "green-scheduler"
+version = "1.0.0"
+description = "Karbon farkındalıklı bulut iş yükü planlayıcı (AWS Lambda + Batch)"
+requires-python = ">=3.11"
+dependencies = ["boto3"]
+
+[project.optional-dependencies]
+dev = ["pytest", "moto[dynamodb]", "matplotlib"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
