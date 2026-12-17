@@ -227,7 +227,14 @@ Simülasyonlarda kullanılan saatlik profil ([`carbon_profiles_synthetic.csv`](s
 - **Maliyet farkı yok** (0,054 $ ve 0,053 $). Aynı bölge, aynı süre.
 - **Çok bölgeli hesapta en iyi seçim Paris olurdu.** Deney saatlerinde Paris şebekesi Stockholm'den de temizdi (0,116 g). Standart bir hesapta planlayıcı bu işleri Paris'e gönderirdi.
 
-**Boşta kaynak demosu:** ⟪DOLDUR: reaper log satırı, SNS e-postası ekran görüntüsü, EC2 konsolunda t3.small → t3.micro⟫
+**Boşta kaynak demosu (gerçek AWS, 17.12.2026):** Reaper Lambda'sı 15 dakikada bir çalıştı ve iki adımda müdahale etti (CloudWatch günlüğü `/aws/lambda/green-reaper`):
+
+| Saat (UTC) | Makine tipi | Son 30 dk en yüksek CPU | Eylem |
+|---|---|---|---|
+| 13:18 | t3.small | %4,49 | `downsize->t3.micro` (durdur, tipi küçült, yeniden başlat) |
+| 14:03 | t3.micro | %0,52 | `stop` (daha küçük tip tanımlı değil, makine durduruldu) |
+
+Son durum: `t3.micro / stopped`. Her eylem SNS konusu `green-alerts` üzerinden e-postayla bildirildi.
 
 **Ek: konsol ekran görüntüleri** (`docs/screenshots/`): Batch kuyruğu, Fargate işleri, Lambda logları, DynamoDB tabloları, EventBridge Scheduler, Budgets, Cost Explorer harcama özeti. ⟪DOLDUR⟫
 
