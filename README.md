@@ -2,7 +2,7 @@
 
 **Bulut Bilişim Dersi · Proje 32 (Araştırma odaklı)**
 **Öğrenci:** Mert Yanık · **No:** 231118070
-**Bulut sağlayıcı:** Amazon Web Services (AWS) · **Bölgeler:** eu-central-1, eu-north-1, eu-west-3, eu-west-1
+**Bulut sağlayıcı:** Amazon Web Services (AWS) · **Çalıştırma bölgesi:** eu-north-1 (Stockholm) · **İzlenen bölgeler:** eu-central-1, eu-west-3, eu-west-1
 
 > Bu README aynı zamanda proje raporudur (amaç, mimari, kurulum, sonuçlar, maliyet).
 > `⟪DOLDUR⟫` ile işaretli yerler gerçek bulut deneyi çalıştırıldıktan sonra kendi ölçümlerimle doldurulacak.
@@ -31,7 +31,7 @@
 
 Bir veri merkezinin harcadığı elektriğin ne kadar "kirli" olduğu, bağlı olduğu şebekeye ve günün saatine göre büyük ölçüde değişir. İsveç veya Fransa şebekesinde bir kilovatsaat elektrik birkaç on gram CO₂e salıma yol açarken, Almanya veya İrlanda'da bu değer yüzlerce gramdır. Aynı şebekede bile öğlen güneş enerjisi devredeyken yoğunluk düşer, akşam zirvesinde yükselir.
 
-Bu projede, hemen bitmesi gerekmeyen **toplu işleri** (gece raporları, veri işleme, model eğitimi) gerçek AWS ortamında **elektriğin en temiz olduğu bölgeye ve saate** kaydıran bir planlayıcı geliştirdim. Planlayıcı serverless çalışır (EventBridge Scheduler + Lambda), bölgelerin anlık ve tahmini karbon yoğunluğunu Electricity Maps API'sinden alır, işi son teslim zamanını (deadline) kaçırmayacak şekilde dört AWS bölgesinden birindeki **AWS Batch (Fargate)** kuyruğuna gönderir. Ayrıca etiketli EC2 makinelerini izleyip **boşta kalanları otomatik kapatır veya küçültür**.
+Bu projede, hemen bitmesi gerekmeyen **toplu işleri** (gece raporları, veri işleme, model eğitimi) **elektriğin en temiz olduğu bölgeye ve saate** kaydıran bir planlayıcı geliştirdim. Planlayıcı serverless çalışır (EventBridge Scheduler + Lambda), bölgelerin anlık ve tahmini karbon yoğunluğunu Electricity Maps API'sinden alır, işi son teslim zamanını (deadline) kaçırmayacak şekilde **AWS Batch (Fargate)** kuyruğuna gönderir. Kod ve Terraform dört bölgeyi destekler. Ancak kullandığım AWS hesabı (yeni kayıt akışındaki "project" hesabı) hesaplamaya yalnızca **Stockholm (eu-north-1)** bölgesinde izin verdiği için gerçek bulutta işler Stockholm'de çalıştı. Frankfurt, Paris ve Dublin şebekeleri canlı olarak izlenip **karşı-olgusal** karşılaştırma yapıldı (bkz. §7.1). Ayrıca etiketli EC2 makinelerini izleyip **boşta kalanları otomatik kapatır veya küçültür**.
 
 Sonuçlar üç seviyede karşılaştırıldı: (1) gerçek AWS deneyi, (2) aynı planlayıcı koduyla 4 haftalık çevrim dışı simülasyon, (3) kapasite ve kuyruk etkilerini görmek için CloudSim Plus ile 5000 işlik büyük ölçekli simülasyon. Simülasyonlarda, "her iş tek bölgede ve hemen" senaryosuna göre salım **yaklaşık %91 azaldı**; maliyet artmadı (aksine %3 düştü), ortalama ek bekleme 1 saatin altında kaldı. Sadece zaman kaydırmanın (veri bölge dışına çıkamıyorsa) etkisi **%11–12** oldu. Büyük ölçekte herkesin aynı "temiz" bölgeye yığılması son teslim kaçırmalarına yol açtı; planlayıcıya eklediğim **kapasite rezervasyonu** bu oranı %3,2'den %1,9'a indirdi.
 
@@ -55,7 +55,7 @@ Sonuçlar üç seviyede karşılaştırıldı: (1) gerçek AWS deneyi, (2) aynı
 
 **Neden AWS?** AWS Batch'in Fargate modunda sanal makine yönetmeden, saniyeler içinde konteyner iş çalıştırılabiliyor ve boşta ücret yok. Lambda, DynamoDB ve EventBridge Scheduler kullanım bazlı ücretlendirildiği için planlayıcının kendisi pratikte ücretsiz çalışıyor. AWS provider 6.x'te gelen kaynak düzeyinde `region` argümanı, Terraform ile aynı modülü dört bölgeye tek döngüyle kurmayı kolaylaştırdı.
 
-**Neden bu bölgeler?** Ev bölgesi olarak Türkiye'ye en yakın büyük bölge olan Frankfurt (eu-central-1) seçildi. Diğer üç bölge, birbirinden çok farklı şebekeleri temsil ediyor: İsveç (hidroelektrik ve nükleer, çok düşük), Fransa (nükleer ağırlıklı, düşük), İrlanda (gaz ve rüzgâr, yüksek ve çok değişken).
+**Neden bu bölgeler?** Simülasyonlarda ev bölgesi olarak Türkiye'ye en yakın büyük bölge olan Frankfurt (eu-central-1) seçildi. Diğer üç bölge, birbirinden çok farklı şebekeleri temsil ediyor: İsveç (hidroelektrik ve nükleer, çok düşük), Fransa (nükleer ağırlıklı, düşük), İrlanda (gaz ve rüzgâr, yüksek ve çok değişken).
 
 ## 3. Mimari
 
@@ -72,13 +72,20 @@ Diyagramın kaynağı: [`docs/architecture.dot`](docs/architecture.dot) (SVG: [`
 | Zamanlayıcı | EventBridge Scheduler | Planlayıcıyı 5 dk, boşta kaynak avcısını 15 dk'da bir çağırır |
 | İş kuyruğu ve durum | DynamoDB `green-jobs` (+ `status-index` GSI) | İş yaşam döngüsü: `QUEUED → SUBMITTED → RUNNING → SUCCEEDED/FAILED` |
 | Karbon günlüğü | DynamoDB `green-carbon-log` (TTL 60 gün) | Her tetiklemede her bölgenin yoğunluğu. İş bitince, çalıştığı aralığın ortalaması buradan hesaplanır |
-| Hesaplama | AWS Batch on Fargate (4 bölge) | Toplu işi konteynerde çalıştırır. `max_vcpus=4` maliyet tavanıdır |
+| Hesaplama | AWS Batch on Fargate (çalıştırma bölgeleri) | Toplu işi konteynerde çalıştırır. `max_vcpus=4` maliyet tavanıdır |
 | İş kodu | `workload/job.py` | CPU yoğun örnek iş (Monte Carlo). Base64 olarak iş tanımına gömülür, ECR gerekmez |
 | Boşta kaynak avcısı | Lambda `green-reaper` + CloudWatch | `GreenScheduler=managed` etiketli EC2'lerin son 30 dk CPU'su %5 altındaysa durdurur ya da bir boy küçültür |
 | Gizli anahtar | SSM Parameter Store (SecureString) | Electricity Maps API anahtarı. Kodda ve Terraform state'inde yok |
 | Bildirim | SNS `green-alerts` | Başarısız iş ve boşta kaynak bildirimleri e-postaya |
 | Maliyet koruması | AWS Budgets | 5 USD'nin %80'i aşılınca veya aşılması öngörülünce e-posta |
 | Altyapı | Terraform (`infra/terraform`) | Tüm kaynaklar tek komutla kurulur ve silinir |
+
+### Hesap kısıtı ve tek bölge modu
+AWS'nin 2026'daki yeni kayıt akışında açılan "project" hesaplarına AWS tarafından değiştirilemeyen bir servis kontrol ilkesi (SCP, `RegionRestrictionSecurityControlPolicy`) uygulanıyor. Bu ilke hesaplama servislerine yalnızca hesabın seçili bölgesinde izin veriyor. Benim hesabımda bu bölge eu-north-1. Frankfurt'ta `terraform apply` denediğimde `ec2:DescribeVpcs ... explicit deny in a service control policy` hatası aldım. Bu yüzden sistem iki tür bölgeyle çalışıyor:
+- **Çalıştırma bölgeleri** (`regions`, burada sadece eu-north-1): İşler buralarda çalıştırılır. Batch kuyruğu, iş tanımı ve VM yalnızca burada kurulur.
+- **İzlenen bölgeler** (`shadow_regions`: eu-central-1, eu-west-3, eu-west-1): Bu bölgelerde kaynak kurulmaz. Planlayıcı yalnızca şebeke yoğunluklarını kaydeder. Her iş bittiğinde, "aynı iş aynı saatlerde orada çalışsaydı" salımı (`counterfactual_g`) **gerçek ölçülen yoğunlukla** hesaplanır.
+
+Standart (advanced) bir AWS hesabında `terraform.tfvars` dosyasına `regions = ["eu-central-1", "eu-north-1", "eu-west-3", "eu-west-1"]` yazmak, sistemi kod değişikliği olmadan gerçek çok bölgeli moda geçirir.
 
 ### Bir işin yolculuğu
 1. `run_experiment.py` → `green-submit` → işler `QUEUED`.
@@ -155,7 +162,7 @@ terraform init && terraform apply
 # SNS ve Budgets e-postalarındaki onay linkine tıkla
 
 # 2) Electricity Maps anahtarı (yoksa sistem sentetik profille "simülasyon modunda" çalışır)
-aws ssm put-parameter --region eu-central-1 --name /green/electricitymaps-key \
+aws ssm put-parameter --region eu-north-1 --name /green/electricitymaps-key \
     --type SecureString --overwrite --value <ANAHTAR>
 
 # 3) Deney
@@ -174,8 +181,8 @@ cd infra/terraform && terraform destroy
 
 ### 7.1 Gerçek bulut deneyi
 - **İş seti:** 10 iş, her biri 2,5 / 5 / 7,5 dakikalık CPU yoğun Monte Carlo hesabı, 1 vCPU + 2 GB Fargate, son teslim = gönderim + 6 saat + süre.
-- **İki senaryo, aynı anda:** Her iş iki kopya halinde gönderilir. `baseline` kopyası her zaman eu-central-1'de hemen çalışır (ödevdeki "tek bölge, hemen" senaryosu). `carbon` kopyası planlayıcının kararına bırakılır. Aynı anda gönderildikleri için iki senaryo aynı şebeke koşullarıyla karşılaştırılır.
-- **Ek deney (veri egemenliği):** `--only-region eu-central-1` ile carbon işleri sadece Frankfurt'ta, yalnızca zaman kaydırarak çalışır.
+- **İki senaryo, aynı anda:** Her iş iki kopya halinde gönderilir. `baseline` kopyası ev bölgesinde (eu-north-1) hemen çalışır. `carbon` kopyası planlayıcının kararına bırakılır: tek bölgede yalnızca **zamansal kaydırma** yapılabilir. Aynı anda gönderildikleri için iki senaryo aynı şebeke koşullarıyla karşılaştırılır.
+- **Bölge seçiminin etkisi (karşı-olgusal):** Ödevdeki "her zaman tek bölge, hemen" senaryosu Frankfurt için hesaplanır. `baseline` işlerinin gerçek çalışma saatlerinde Frankfurt şebekesinin ölçülen yoğunluğu kullanılır ve iş Frankfurt'ta çalışsaydı oluşacak salım bulunur. Enerji modeli aynı kalır, değişen tek şey şebekedir. Bu bir ölçüm değil, ölçülmüş şebeke verisiyle yapılmış bir hesaptır. Raporda da böyle sunulur.
 - **Boşta kaynak demosu:** Terraform, `GreenScheduler:OnIdle=downsize` etiketli bir `t3.small` açar ve hiçbir şey çalıştırmaz. 30 dakika sonra reaper makineyi `t3.micro`'ya küçültür ve e-posta gönderir.
 
 ### 7.2 Çevrim dışı simülasyon (`experiments/offline_sim.py`)
@@ -197,12 +204,22 @@ Simülasyonlarda kullanılan saatlik profil ([`carbon_profiles_synthetic.csv`](s
 
 | Senaryo | İş | Toplam salım (g CO₂e) | Ort. yoğunluk (g/kWh) | Maliyet ($) | Ort. gecikme (dk) | Deadline | Bölgeler |
 |---|---|---|---|---|---|---|---|
-| Tek bölge, hemen | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪10/10⟫ | eu-central-1 |
-| Karbon farkındalıklı | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ |
+| Hemen (eu-north-1) | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪10/10⟫ | eu-north-1 |
+| Karbon farkındalıklı (zaman kaydırma) | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | eu-north-1 |
+
+Karşı-olgusal (aynı işler aynı saatlerde başka bölgede hemen çalışsaydı, `counterfactual.csv`):
+
+| Bölge | Toplam salım (g CO₂e) |
+|---|---|
+| eu-central-1 Frankfurt (ödevdeki "tek bölge, hemen") | ⟪⟫ |
+| eu-west-1 Dublin | ⟪⟫ |
+| eu-west-3 Paris | ⟪⟫ |
+| eu-north-1 Stockholm (gerçek) | ⟪⟫ |
 
 ```
 <!-- örnek: ![Bulut karşılaştırma](results/cloud/exp1/07_bulut_karsilastirma.png) -->
 <!-- örnek: ![Zaman çizelgesi](results/cloud/exp1/08_karar_zaman_cizelgesi.png) -->
+<!-- örnek: ![Karşı-olgusal](results/cloud/exp1/09_bolge_karsi_olgusal.png) -->
 ```
 
 **Boşta kaynak demosu:** ⟪DOLDUR: reaper log satırı, SNS e-postası ekran görüntüsü, EC2 konsolunda t3.small → t3.micro⟫
@@ -267,6 +284,8 @@ Planlayıcıya bölge×saat **kapasite rezervasyonu** eklendiğinde (doluluk %90
 
 **Gerçek harcama:** ⟪DOLDUR: Cost Explorer → servis bazlı tablo ve ekran görüntüsü⟫
 
+Hesap AWS **Free Plan**'da olduğu için fatura oluşamaz. Harcama, hesaba tanımlı kredilerden düşülür.
+
 ### 9.2 Karbon ve maliyet ödünleşimi
 Bu dört bölge için karbon ve maliyet hedefleri aynı yönde: Stockholm hem en temiz hem ikinci en ucuz bölge. Paris temiz ama ≈ %4 pahalı. Dublin en ucuz ama kirli. Yani "en ucuz bölge" stratejisi (Dublin) karbonu azaltmaz; "en temiz bölge" stratejisi ise maliyeti artırmaz. Gerçek hayatta ek maliyet kalemleri, bölgeler arası **veri transferi** (AWS'de bölgeler arası çıkış ≈ 0,02 $/GB) ve gecikme olabilir. Bu projede iş girdisi yok, ama büyük veri işleyen işlerde planlayıcıya veri taşıma maliyeti ve karbonu da eklenmeli (bkz. §10).
 
@@ -279,7 +298,8 @@ Bu dört bölge için karbon ve maliyet hedefleri aynı yönde: Stockholm hem en
 5. **AWS'nin kendi karbon aracıyla karşılaştırma.** AWS **Customer Carbon Footprint Tool** (Billing konsolu) salımı **aylık**, servis ve bölge bazında raporlar. Varsayılan olarak **piyasa bazlı** (yenilenebilir enerji alımları düşülmüş) değeri gösterir; filtreyle **konum bazlı** değere geçilebilir. Bu projede kullanılan Electricity Maps verisi konum bazlıdır, bu yüzden karşılaştırma konum bazlı değerle yapılmalı. Aylık veri birkaç hafta gecikmeyle yayımlanır (AWS Aralık 2025'te bu süreyi 21 güne indirdiğini duyurdu) ve panelde çözünürlük 1 kg CO₂e'dir. Bu projedeki deney birkaç gram salım ürettiği için araçta muhtemelen "0" görünür. Araç, büyük ölçekte ve uzun vadede doğrulama için uygundur, birkaç dakikalık işleri ölçmek için değil. Bu, planlayıcının kendi iş bazlı ölçümünü tutmasının da gerekçesidir. ⟪DOLDUR: CCFT ekran görüntüsü, varsa⟫
 6. **Sürü etkisi ve kapasite.** §8.3'te görüldüğü gibi, herkes aynı sinyale göre hareket ederse temiz bölge dolar. Gerçek AWS'de bu, Fargate kotası (`max_vcpus`) ve kuyruk bekleme süresi olarak görünür. Kapasite rezervasyonu Lambda planlayıcısına da taşınabilir (gelecek çalışma).
 7. **Tahmin uç noktası erişimi.** Electricity Maps'in ücretsiz veya deneme erişiminde tahmin uç noktası kısıtlı olabilir. Bu durumda planlayıcı sadece mekânsal karar verir. Bu, salım azaltımının büyük kısmını yine korur (§8.2: "sadece bölge" %90,9).
-8. **Tek tetikleme gecikmesi.** Planlayıcı 5 dakikada bir çalıştığı için bir iş en fazla 5 dk ek gecikmeyle başlar. Gerekirse `green-submit` planlayıcıyı doğrudan çağırabilir.
+8. **Tek bölgeye kilitli hesap.** Gerçek bulutta bölge kaydırma çalıştırılamadı, karşı-olgusal hesapla gösterildi. Bu hesap, gecikme ve veri transferi gibi taşıma maliyetlerini içermez. Gerçek çok bölgeli çalıştırma standart bir hesapla yapılabilir (kod hazır).
+9. **Tek tetikleme gecikmesi.** Planlayıcı 5 dakikada bir çalıştığı için bir iş en fazla 5 dk ek gecikmeyle başlar. Gerekirse `green-submit` planlayıcıyı doğrudan çağırabilir.
 
 **Gelecek çalışma:** Marjinal yoğunluk (WattTime) desteği, Lambda planlayıcısında kapasite rezervasyonu, veri transfer karbonu ve maliyeti, Spot Fargate ile maliyet düşürme, Carbon Aware SDK ile sağlayıcı soyutlaması.
 

@@ -104,3 +104,30 @@ def test_reaper_stops_only_idle_managed(monkeypatch):
     out = reaper.handler(clients=lambda svc, r: {"ec2": ec2, "cloudwatch": CW()}[svc], now=now)
     assert ec2.stopped == ["i-idle"]
     assert out["actions"][0]["action"] == "stop"
+
+
+def test_single_region_with_shadow_counterfactual(store, monkeypatch):
+    """Tek bölgeye kilitli hesap: işler sadece eu-north-1'de çalışır, diğer bölgeler sadece izlenir."""
+    monkeypatch.setenv("REGIONS", "eu-north-1")
+    monkeypatch.setenv("HOME_REGION", "eu-north-1")
+    monkeypatch.setenv("SHADOW_REGIONS", "eu-central-1,eu-west-3,eu-west-1")
+    prov = ProfileProvider()
+    now = prov.start + timedelta(hours=6)
+    batches = {}
+    clients = lambda r: batches.setdefault(r, FakeBatch())  # noqa: E731
+
+    submit.handler({"experiment_id": "s", "jobs": [{"est_minutes": 10, "slack_hours": 1, "mode": "carbon"}]},
+                   store=store, now=now)
+    out = planner.handler(store=store, provider=prov, batch_clients=clients, now=now, sns=False)
+    assert set(out["now_intensity"]) == {"eu-north-1", "eu-central-1", "eu-west-3", "eu-west-1"}
+    assert list(batches) == ["eu-north-1"]  # başka bölgeye iş gönderilmedi
+
+    start_ms = int(now.timestamp() * 1000)
+    for j in batches["eu-north-1"].jobs.values():
+        j.update(status="SUCCEEDED", startedAt=start_ms, stoppedAt=start_ms + 600_000)
+    planner.handler(store=store, provider=prov, batch_clients=clients, now=now + timedelta(minutes=15), sns=False)
+
+    job = store.scan_jobs("s")[0]
+    cf = job["counterfactual_g"]
+    assert set(cf) == {"eu-north-1", "eu-central-1", "eu-west-3", "eu-west-1"}
+    assert cf["eu-central-1"] > job["emissions_g"]  # Frankfurt'ta çalışsaydı daha kirli olurdu

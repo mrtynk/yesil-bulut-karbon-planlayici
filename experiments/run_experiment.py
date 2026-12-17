@@ -1,6 +1,6 @@
 """Gerçek bulut deneyi: aynı iş setini iki senaryoda (baseline ve carbon) kurulu sisteme gönderir.
 
-Her iş iki kez gönderilir: bir kez mode=baseline (eu-central-1, hemen), bir kez mode=carbon
+Her iş iki kez gönderilir: bir kez mode=baseline (ev bölgesi, hemen), bir kez mode=carbon
 (planlayıcı karar verir). İşler bitince collect_results.py ile sonuçlar toplanır.
 
 Maliyet: varsayılan 10 iş x 2 senaryo x 5 dk x 1 vCPU/2GB Fargate ≈ 0.1 USD.
@@ -21,7 +21,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=10)
     ap.add_argument("--work-seconds", type=int, default=300)
     ap.add_argument("--slack-hours", type=float, default=6)
-    ap.add_argument("--region", default="eu-central-1")
+    ap.add_argument("--region", default="eu-north-1")
     ap.add_argument("--function", default="green-submit")
     ap.add_argument("--only-region", help="Sadece bu bölgeye izin ver (ör. veri egemenliği senaryosu)")
     a = ap.parse_args()

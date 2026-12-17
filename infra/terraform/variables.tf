@@ -1,13 +1,22 @@
 variable "home_region" {
   description = "Planlayıcının ve karşılaştırma senaryosunun (tek bölge) bölgesi"
   type        = string
-  default     = "eu-central-1"
+  default     = "eu-north-1"
 }
 
+# Not: AWS'nin yeni kayıt akışıyla açılan "project" hesaplarında hesaplama yalnızca tek bir
+# bölgede (bu hesapta eu-north-1) yapılabiliyor. Standart (advanced) hesapta 4 bölgenin hepsi
+# yazılabilir: ["eu-central-1", "eu-north-1", "eu-west-3", "eu-west-1"]
 variable "regions" {
   description = "İşlerin çalışabileceği aday bölgeler (src/green_scheduler/regions.py ile aynı olmalı)"
   type        = list(string)
-  default     = ["eu-central-1", "eu-north-1", "eu-west-3", "eu-west-1"]
+  default     = ["eu-north-1"]
+}
+
+variable "shadow_regions" {
+  description = "İş çalıştırılmayan, sadece karbon sinyali izlenen bölgeler (karşı-olgusal karşılaştırma)"
+  type        = list(string)
+  default     = ["eu-central-1", "eu-west-3", "eu-west-1"]
 }
 
 variable "owner" {
@@ -63,4 +72,10 @@ variable "idle_demo_vm_on_idle" {
   description = "stop veya downsize"
   type        = string
   default     = "downsize"
+}
+
+variable "min_saving_g" {
+  description = "Beklemek için gereken en az kazanç (gCO2e/kWh). Tek ve temiz bölgede küçük tutulur."
+  type        = number
+  default     = 3
 }

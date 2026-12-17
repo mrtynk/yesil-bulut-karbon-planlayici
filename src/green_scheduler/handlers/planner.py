@@ -101,8 +101,23 @@ def finish_job(store: Store, j: dict, bj: dict, state: str, now: datetime):
             energy_kwh=energy,
             emissions_g=emissions.emissions_g(energy, intensity) if intensity is not None else None,
             cost_usd=emissions.fargate_cost_usd(j["region"], j["vcpu"], j["memory_gb"], hours),
+            counterfactual_g=counterfactual(store, j, started, stopped, energy),
         )
     store.update_job(j["job_id"], **fields)
+
+
+def counterfactual(store: Store, j: dict, started: datetime, stopped: datetime, energy: float) -> dict:
+    """Aynı iş, aynı saatlerde diğer bölgelerde çalışsaydı salım (g) ne olurdu?
+
+    Hesap gerçek ölçülen şebeke yoğunluğuyla yapılır; sadece işin yeri varsayımsaldır.
+    Tek bölgeye kısıtlı hesaplarda bölge seçiminin etkisini göstermek için kullanılır.
+    """
+    out = {}
+    for r in (j.get("counterfactual_at_start") or {}):
+        samples = store.carbon_between(r, started, stopped)
+        if samples:
+            out[r] = emissions.emissions_g(energy, sum(samples) / len(samples))
+    return out
 
 
 def plan_jobs(store: Store, signals: dict, batch_clients, now: datetime, cfg: dict) -> list[dict]:
@@ -111,7 +126,8 @@ def plan_jobs(store: Store, signals: dict, batch_clients, now: datetime, cfg: di
         job = Job(job_id=j["job_id"], est_minutes=j["est_minutes"], submitted_at=_parse(j["created_at"]),
                   deadline=_parse(j["deadline"]), vcpu=j["vcpu"], memory_gb=j["memory_gb"], mode=j["mode"],
                   allowed_regions=j.get("allowed_regions"))
-        d = decide(job, now, signals, cfg["home_region"], cfg["tick_minutes"], cfg["tolerance"], cfg["min_saving"])
+        exec_signals = {r: signals[r] for r in cfg["regions"] if r in signals}
+        d = decide(job, now, exec_signals, cfg["home_region"], cfg["tick_minutes"], cfg["tolerance"], cfg["min_saving"])
         decisions.append({"job_id": job.job_id, "action": d.action, "region": d.region, "reason": d.reason})
         if d.action == "wait":
             store.update_job(job.job_id, planned_start=d.planned_start, planned_region=d.region, reason=d.reason)
@@ -132,7 +148,9 @@ def plan_jobs(store: Store, signals: dict, batch_clients, now: datetime, cfg: di
         store.update_job(job.job_id, status="SUBMITTED", region=d.region, batch_job_id=resp["jobId"],
                          dispatched_at=now, reason=d.reason,
                          intensity_at_start=signals[d.region][0].intensity if d.region in signals else None,
-                         home_intensity_at_start=home[0].intensity if home else None)
+                         home_intensity_at_start=home[0].intensity if home else None,
+                         # Karşı-olgusal: aynı anda diğer bölgelerde çalışsaydı şebeke yoğunluğu ne olurdu
+                         counterfactual_at_start={r: p[0].intensity for r, p in signals.items()})
     return decisions
 
 
@@ -140,8 +158,11 @@ def handler(event=None, context=None, store=None, provider=None, batch_clients=N
     now = now or datetime.now(timezone.utc)
     store = store or Store()
     region_names = [r for r in os.environ.get("REGIONS", ",".join(regions.REGIONS)).split(",") if r]
+    # SHADOW_REGIONS: işlerin çalıştırılmadığı, sadece karbon sinyali izlenen bölgeler (karşılaştırma için)
+    shadow = [r for r in os.environ.get("SHADOW_REGIONS", "").split(",") if r and r not in region_names]
     cfg = {
         "home_region": os.environ.get("HOME_REGION", regions.HOME_REGION),
+        "regions": region_names,
         "tick_minutes": int(os.environ.get("TICK_MINUTES", "5")),
         "tolerance": float(os.environ.get("TOLERANCE", "0.05")),
         "min_saving": float(os.environ.get("MIN_SAVING_G", "10")),
@@ -155,7 +176,7 @@ def handler(event=None, context=None, store=None, provider=None, batch_clients=N
         batch_clients = lambda r: cache.setdefault(r, boto3.client("batch", region_name=r))  # noqa: E731
     sns = sns if sns is not None else (boto3.client("sns") if os.environ.get("SNS_TOPIC_ARN") else None)
 
-    signals = collect_signals(provider, region_names, now)
+    signals = collect_signals(provider, region_names + shadow, now)
     for r, pts in signals.items():
         store.log_carbon(r, now, pts[0].intensity, provider.name, regions.get(r).grid_zone)
 

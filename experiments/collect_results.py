@@ -25,7 +25,7 @@ COLS = ["job_id", "name", "mode", "status", "region", "created_at", "dispatched_
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--experiment", required=True)
-    ap.add_argument("--region", default="eu-central-1")
+    ap.add_argument("--region", default="eu-north-1")
     a = ap.parse_args()
 
     store = Store("green-jobs", "green-carbon-log", session=boto3.Session(region_name=a.region))
@@ -58,6 +58,22 @@ def main():
             "deadline_met": sum(bool(j.get("met_deadline")) for j in r),
             "regions": dict(Counter(j["region"] for j in r)),
         }
+    # Karşı-olgusal: baseline işleri aynı saatlerde başka bölgelerde çalışsaydı (gerçek şebeke verisiyle).
+    # Tek bölgeye kilitli hesapta "Frankfurt'ta hemen çalıştır" senaryosu böyle hesaplanır.
+    base_jobs = [j for j in done if j["mode"] == "baseline" and j.get("counterfactual_g")]
+    counterfactual = {}
+    for j in base_jobs:
+        for r, g in j["counterfactual_g"].items():
+            counterfactual[r] = counterfactual.get(r, 0.0) + g
+    if counterfactual:
+        print("Karşı-olgusal (baseline işleri aynı anda şu bölgede çalışsaydı, toplam g CO2e):")
+        for r, g in sorted(counterfactual.items(), key=lambda x: x[1]):
+            print(f"  {r:14} {g:10.4f}")
+        with open(out / "counterfactual.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["region", "emissions_g_if_run_here"])
+            w.writerows(sorted(counterfactual.items()))
+
     with open(out / "summary.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["mode", "jobs", "emissions_g", "avg_intensity", "cost_usd", "avg_delay_min", "avg_runtime_min",
@@ -71,10 +87,10 @@ def main():
         print(f"Salım azalması: %{100 * (1 - c['emissions_g'] / b['emissions_g']):.1f}  "
               f"Maliyet farkı: %{100 * (c['cost_usd'] / b['cost_usd'] - 1):+.1f}  "
               f"Ek gecikme: {c['avg_delay_min'] - b['avg_delay_min']:.1f} dk")
-        plot(done, summary, out)
+        plot(done, summary, out, counterfactual)
 
 
-def plot(done, summary, out):
+def plot(done, summary, out, counterfactual=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -90,6 +106,15 @@ def plot(done, summary, out):
         for b, v in zip(bars, vals):
             ax.annotate(f"{v:.3g}", (b.get_x() + b.get_width() / 2, v), ha="center", va="bottom", fontsize=8)
     fig.tight_layout(); fig.savefig(out / "07_bulut_karsilastirma.png", dpi=130); plt.close(fig)
+
+    if counterfactual:
+        fig, ax = plt.subplots(figsize=(8, 4))
+        bars = list(counterfactual.items()) + [("Karbon farkındalıklı\n(gerçek)", summary["carbon"]["emissions_g"])]
+        ax.bar([b[0] for b in bars], [b[1] for b in bars],
+               color=["#8c8c8c"] * len(counterfactual) + ["#2e9e5b"])
+        ax.set_ylabel("Toplam salım (g CO2e)"); ax.grid(axis="y", alpha=.3)
+        ax.set_title("Aynı iş seti: bölgelere göre (gri: karşı-olgusal, hemen)")
+        fig.tight_layout(); fig.savefig(out / "09_bolge_karsi_olgusal.png", dpi=130); plt.close(fig)
 
     # Zaman çizelgesi: her iş ne zaman gönderildi, ne zaman ve nerede çalıştı
     fig, ax = plt.subplots(figsize=(11, 0.35 * len(done) + 1.5))

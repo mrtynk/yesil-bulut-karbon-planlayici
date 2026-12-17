@@ -205,6 +205,7 @@ locals {
     JOBS_TABLE     = aws_dynamodb_table.jobs.name
     CARBON_TABLE   = aws_dynamodb_table.carbon.name
     REGIONS        = local.regions
+    SHADOW_REGIONS = join(",", var.shadow_regions)
     HOME_REGION    = var.home_region
     SNS_TOPIC_ARN  = aws_sns_topic.alerts.arn
     JOB_QUEUE      = "${local.name}-queue"
@@ -218,7 +219,7 @@ locals {
         EM_API_KEY_PARAM = aws_ssm_parameter.em_key.name
         TICK_MINUTES     = tostring(var.planner_every_minutes)
         TOLERANCE        = "0.05"
-        MIN_SAVING_G     = "10"
+        MIN_SAVING_G     = tostring(var.min_saving_g)
       }
     }
     reaper = {

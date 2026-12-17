@@ -25,7 +25,8 @@ REGIONS = {
     ]
 }
 
-# Karşılaştırma senaryosundaki "her zaman tek bölge": Türkiye'ye en yakın büyük bölge.
+# Simülasyonlardaki "her zaman tek bölge" senaryosu: Türkiye'ye en yakın büyük bölge (Frankfurt).
+# Gerçek bulut kurulumunda ev bölgesi HOME_REGION ortam değişkeniyle verilir (Terraform: eu-north-1).
 HOME_REGION = "eu-central-1"
 
 
