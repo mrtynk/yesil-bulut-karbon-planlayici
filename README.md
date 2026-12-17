@@ -234,9 +234,23 @@ Simülasyonlarda kullanılan saatlik profil ([`carbon_profiles_synthetic.csv`](s
 | 13:18 | t3.small | %4,49 | `downsize->t3.micro` (durdur, tipi küçült, yeniden başlat) |
 | 14:03 | t3.micro | %0,52 | `stop` (daha küçük tip tanımlı değil, makine durduruldu) |
 
-Son durum: `t3.micro / stopped`. Her eylem SNS konusu `green-alerts` üzerinden yayınlandı. Bu ilk turda e-posta aboneliği henüz onaylanmadığı için e-postalar ulaşmadı. Abonelik onaylandıktan sonra demo tekrarlandı ⟪DOLDUR: SNS e-postası ekran görüntüsü⟫.
+Son durum: `t3.micro / stopped`. Her eylem SNS konusu `green-alerts` üzerinden yayınlandı. Bu ilk turda e-posta aboneliği henüz onaylanmadığı için e-postalar ulaşmadı. Abonelik onaylandıktan sonra makine yeniden t3.small yapılıp başlatıldı. Reaper 18:33'te (UTC+3) onu tekrar t3.micro'ya küçülttü (en yüksek CPU %0,47) ve bu kez e-posta ulaştı:
 
-**Ek: konsol ekran görüntüleri** (`docs/screenshots/`): Batch kuyruğu, Fargate işleri, Lambda logları, DynamoDB tabloları, EventBridge Scheduler, Budgets, Cost Explorer harcama özeti. ⟪DOLDUR⟫
+![SNS e-postası](docs/screenshots/04_sns_eposta.png)
+
+![EC2: küçültülmüş demo makinesi](docs/screenshots/03_ec2_idle_demo_t3micro.png)
+
+**Ek: konsol ekran görüntüleri** (`docs/screenshots/`)
+
+AWS Batch: 20 işin tamamı `Succeeded` durumunda:
+
+![Batch işleri](docs/screenshots/01_batch_isler.png)
+
+DynamoDB `green-jobs`: her işin bölgesi, maliyeti ve karşı-olgusal salımı:
+
+![DynamoDB](docs/screenshots/02_dynamodb_green_jobs.png)
+
+Planlayıcının karar kayıtları CloudWatch Logs'ta tutulur (`aws logs tail /aws/lambda/green-planner --region eu-north-1`), örnek satır §8.1'de verilmiştir.
 
 ### 8.2 Çevrim dışı simülasyon (500 iş, 28 gün, %10 tahmin hatası)
 
@@ -294,7 +308,9 @@ Planlayıcıya bölge×saat **kapasite rezervasyonu** eklendiğinde (doluluk %90
 | Demo EC2 (t3.small → t3.micro, sonra durdurulur) | ≈ 1 saat | ≈ 0,03 $ |
 | **Toplam** | | **≈ 0,2 $ (Budgets eşiği: 5 $)** |
 
-**Gerçek harcama:** ⟪DOLDUR: Cost Explorer → servis bazlı tablo ve ekran görüntüsü⟫
+**Gerçek harcama:** Cost Explorer, deneyin yapıldığı aya kadar **0,00 $** gösteriyor. Hesap Free Plan'da ve tüm kullanım ücretsiz katmana/kredilere düşüyor. Deneyin kendi ölçtüğü Fargate maliyeti 20 iş için yaklaşık **0,107 $**'dır (§8.1). Ayrıca 5 $'lık bir AWS Budgets uyarısı kurulmuştur.
+
+![Cost Explorer](docs/screenshots/05_cost_explorer.png)
 
 Hesap AWS **Free Plan**'da olduğu için fatura oluşamaz. Harcama, hesaba tanımlı kredilerden düşülür.
 
