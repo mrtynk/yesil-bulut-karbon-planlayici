@@ -198,33 +198,38 @@ Simülasyonlarda kullanılan saatlik profil ([`carbon_profiles_synthetic.csv`](s
 
 ## 8. Sonuçlar
 
-### 8.1 Gerçek AWS deneyi
+### 8.1 Gerçek AWS deneyi (17 Aralık 2026, eu-north-1)
 
-⟪DOLDUR: `collect_results.py` çıktısındaki tabloyu ve `results/cloud/exp1/*.png` grafiklerini buraya ekle.⟫
+**Kurulum:** 10 iş × 2 senaryo = 20 Fargate işi (1 vCPU, 2 GB, 2,5–7,5 dk CPU yoğun Monte Carlo hesabı), esneklik 3 saat. Planlayıcı 5 dakikada bir çalıştı. Batch kuyruğunda aynı anda en fazla 4 iş çalışabiliyordu (`max_vcpus = 4`). Karbon sinyali sentetik profilden geldi (`"provider": "profile"`), çünkü Electricity Maps API'si ücretli. İş süreleri, maliyet ve gecikmeler ise gerçek AWS ölçümleri.
 
-| Senaryo | İş | Toplam salım (g CO₂e) | Ort. yoğunluk (g/kWh) | Maliyet ($) | Ort. gecikme (dk) | Deadline | Bölgeler |
-|---|---|---|---|---|---|---|---|
-| Hemen (eu-north-1) | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪10/10⟫ | eu-north-1 |
-| Karbon farkındalıklı (zaman kaydırma) | 10 | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | ⟪⟫ | eu-north-1 |
+| Senaryo | İş | Başarılı | Toplam salım (g CO₂e) | Ort. yoğunluk (g/kWh) | Maliyet ($) | Ort. gecikme (dk) | Ort. çalışma (dk) | Deadline |
+|---|---|---|---|---|---|---|---|---|
+| Hemen (eu-north-1) | 10 | 10 | 0,169 | 35,4 | 0,054 | 7,1 | 5,92 | 10/10 |
+| Karbon farkındalıklı (zaman kaydırma) | 10 | 10 | 0,167 | 35,0 | 0,053 | 22,7 | 5,90 | 10/10 |
 
-Karşı-olgusal (aynı işler aynı saatlerde başka bölgede hemen çalışsaydı, `counterfactual.csv`):
+**Karşı-olgusal karşılaştırma.** Aynı 10 iş, aynı saatlerde ve hemen, başka bir bölgede çalışsaydı oluşacak salım. Hesapta her bölgenin planlayıcının o saatlerde kaydettiği yoğunluğu kullanıldı:
 
-| Bölge | Toplam salım (g CO₂e) |
-|---|---|
-| eu-central-1 Frankfurt (ödevdeki "tek bölge, hemen") | ⟪⟫ |
-| eu-west-1 Dublin | ⟪⟫ |
-| eu-west-3 Paris | ⟪⟫ |
-| eu-north-1 Stockholm (gerçek) | ⟪⟫ |
+| Bölge | Toplam salım (g CO₂e) | Stockholm'e göre |
+|---|---|---|
+| eu-west-1 Dublin | 1,402 | 9,3 kat |
+| **eu-central-1 Frankfurt (ödevdeki "tek bölge, hemen")** | **1,174** | 7,8 kat |
+| eu-north-1 Stockholm | 0,152 | 1 |
+| eu-west-3 Paris | 0,116 | 0,76 kat |
 
-```
-<!-- örnek: ![Bulut karşılaştırma](results/cloud/exp1/07_bulut_karsilastirma.png) -->
-<!-- örnek: ![Zaman çizelgesi](results/cloud/exp1/08_karar_zaman_cizelgesi.png) -->
-<!-- örnek: ![Karşı-olgusal](results/cloud/exp1/09_bolge_karsi_olgusal.png) -->
-```
+![Bulut karşılaştırma](results/cloud/exp1/07_bulut_karsilastirma.png)
+![Zaman çizelgesi](results/cloud/exp1/08_karar_zaman_cizelgesi.png)
+![Karşı-olgusal](results/cloud/exp1/09_bolge_karsi_olgusal.png)
+
+**Yorum:**
+- **Bölge seçimi belirleyici.** İşler Frankfurt yerine Stockholm'de çalıştığında salım 1,174 g'dan 0,167 g'a indi. Bu, **%86 azalma** demek. Simülasyondaki %91 sonucuyla tutarlı.
+- **Zaman kaydırmanın katkısı burada küçük kaldı (%0,9).** İsveç şebekesi gün içinde zaten düz ve düşük. 3 saatlik pencerede saatler arasındaki fark birkaç gram/kWh'ten ibaret. Planlayıcı karbon işlerini bir sonraki saat dilimine kadar yaklaşık 5 dakika bekletti. Zamansal kaydırma, Almanya gibi güneş ağırlıklı ve gün içinde çok değişen şebekelerde anlamlı (simülasyonda %11–12).
+- **Ek gecikme 15,6 dk oldu.** Bunun yaklaşık 5 dakikası planlayıcının bilinçli beklemesi. Kalanı ise Batch kuyruğundaki 4 eşzamanlı iş sınırından geliyor: karbon işleri, önce gönderilen baseline işlerinin arkasında sıraya girdi. Tüm işler son teslim zamanından çok önce bitti.
+- **Maliyet farkı yok** (0,054 $ ve 0,053 $). Aynı bölge, aynı süre.
+- **Çok bölgeli hesapta en iyi seçim Paris olurdu.** Deney saatlerinde Paris şebekesi Stockholm'den de temizdi (0,116 g). Standart bir hesapta planlayıcı bu işleri Paris'e gönderirdi.
 
 **Boşta kaynak demosu:** ⟪DOLDUR: reaper log satırı, SNS e-postası ekran görüntüsü, EC2 konsolunda t3.small → t3.micro⟫
 
-**Ek: konsol ekran görüntüleri** (`docs/screenshots/`): Batch kuyrukları (4 bölge), Fargate işleri, Lambda logları, DynamoDB tabloları, EventBridge Scheduler, Budgets, Cost Explorer harcama özeti. ⟪DOLDUR⟫
+**Ek: konsol ekran görüntüleri** (`docs/screenshots/`): Batch kuyruğu, Fargate işleri, Lambda logları, DynamoDB tabloları, EventBridge Scheduler, Budgets, Cost Explorer harcama özeti. ⟪DOLDUR⟫
 
 ### 8.2 Çevrim dışı simülasyon (500 iş, 28 gün, %10 tahmin hatası)
 
